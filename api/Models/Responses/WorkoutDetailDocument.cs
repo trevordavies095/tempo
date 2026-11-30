@@ -141,4 +141,9 @@ public class WorkoutDetailDocument
     [Required]
     [JsonPropertyName("splits")]
     public List<WorkoutSplitDocument> Splits { get; set; } = [];
+
+    /// <summary>All-time best efforts this workout holds now, shortest distance first; empty when none.</summary>
+    [Required]
+    [JsonPropertyName("personalBests")]
+    public List<PersonalBestDetailDocument> PersonalBests { get; set; } = [];
 }

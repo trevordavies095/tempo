@@ -64,7 +64,7 @@ function WorkoutOverviewPageContent() {
   return (
     <PageShell density="overview" title="Workout overview" leading={backLink}>
       <WorkoutDetailHeader workout={data} />
-      <PersonalBestBanner workout={data} />
+      <PersonalBestBanner bests={data.personalBests} />
 
       <ActivityDetailTabs
         showComparisonTab={hasMatchedRuns}

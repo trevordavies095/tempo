@@ -38,7 +38,7 @@ export default function WorkoutCard({ workout }: WorkoutCardProps) {
           <div className="flex-1 min-w-0">
             <h3 className="text-xl font-semibold text-ink mb-1">
               {getWorkoutDisplayName(workout.name, workout.startedAt)}
-              <PersonalBestTrophy workoutId={workout.id} className="ml-2 h-5 w-5 align-[-0.125em]" />
+              <PersonalBestTrophy bests={workout.personalBests} className="ml-2 h-5 w-5 align-[-0.125em]" />
             </h3>
             <p className="text-sm text-muted">
               {formatDateTime(workout.startedAt)}

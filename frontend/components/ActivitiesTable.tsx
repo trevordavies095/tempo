@@ -107,7 +107,7 @@ export default function ActivitiesTable({
                 >
                   {getWorkoutDisplayName(workout.name, workout.startedAt)}
                 </Link>
-                <PersonalBestTrophy workoutId={workout.id} className="ml-2 h-4 w-4 align-[-0.125em]" />
+                <PersonalBestTrophy bests={workout.personalBests} className="ml-2 h-4 w-4 align-[-0.125em]" />
               </td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-ink">
                 {formatDuration(listDisplayDurationS(workout))}
