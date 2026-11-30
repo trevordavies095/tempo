@@ -10,7 +10,7 @@ The navigation bar has **Dashboard**, **Activities**, **Insights**, **Import**, 
 - **This Week** — the weekly recap. See [Weekly Recap](analytics.md#weekly-recap).
 - **Relative Effort** — this week's cumulative Relative Effort by day against the range of the previous three weeks. See [Relative Effort](analytics.md#relative-effort).
 - **Best Efforts** — fastest time per standard distance, with a recalculate button. See [Best Efforts](analytics.md#best-efforts).
-- **Workout cards** — Workouts from the last 7 days (or the selected week), 20 per page. Each card shows name, date, run type badge, distance, pace, duration, and a static route map.
+- **Workout cards** — Workouts from the last 7 days (or the selected week), 20 per page. Each card shows name, date, run type badge, distance, pace, duration, and a static route map, plus a trophy when the Workout holds a [personal best](analytics.md#personal-bests).
 
 Card and table duration is timer time when it differs from elapsed time, otherwise elapsed. Moving time is never shown there.
 
@@ -28,13 +28,15 @@ Filters:
 - **Run Type** — All Run Types, or one of the ten [run types](#run-type).
 - **Date** — All Time, Last 7 Days, Last 30 Days, or Custom Range… (From / To).
 
-Columns, each sortable by clicking the header: **Date**, **Title**, **Time**, **Distance**, **Elevation** (gain), **Relative Effort**.
+Columns, each sortable by clicking the header: **Date**, **Title**, **Time**, **Distance**, **Elevation** (gain), **Relative Effort**. A trophy follows the title of a Workout that holds a [personal best](analytics.md#personal-bests).
 
 **Implementation:** `frontend/app/activities/page.tsx`, `frontend/components/ActivitiesFilters.tsx`, `ActivitiesTable.tsx`, `frontend/hooks/useActivitiesFilters.ts`; `GET /workouts` in `api/Endpoints/WorkoutsEndpoints.cs` (`ListWorkouts`).
 
 ## Workout Overview
 
 The header shows the Workout name (click to rename; up to 200 characters; empty falls back to a date-based name) and start time. The ⋮ menu has **Crop Workout** (only when the Workout has a route) and **Delete Workout**.
+
+When the Workout holds a [personal best](analytics.md#personal-bests), a **New Personal Best** banner below the header lists each distance and time, with how much faster it was or **First recorded**.
 
 Tabs: **Overview**, plus **Route Comparison** when [similar runs](#similar-runs) exist.
 
