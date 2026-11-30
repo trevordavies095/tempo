@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-11-30
+
 ### Added
 - **Personal best trophies** - A Workout that holds an all-time best effort (a first effort at a distance included) shows a trophy on its dashboard card and in the Activities list. Its Workout overview has a New Personal Best banner with each distance, time, and how much faster it was. Both go away once every best it holds has been beaten.
 - **`personalBests` on Workouts** - `GET /workouts` items and `GET /workouts/{id}` list the all-time best efforts each Workout holds now (`distance`, `distanceM`, `timeS`; empty when none), so every client shows the same trophies. The detail adds `previousTimeS`, the best among Workouts that started earlier (null for a first effort). The command center uses it in place of its own matching, so the banner also counts an earlier run the same day. No migration.
@@ -14,13 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Date filters use your local day** - The Activities and dashboard date filters, and the Insights Personal Records ranges (This year, custom), cut days at UTC midnight, so an evening run west of UTC (for example 9 pm in New York) was filtered as the next day. `GET /workouts` and `GET /stats/best-efforts` now take the same optional `timezoneOffsetMinutes` as the other stats endpoints, and the command center sends it. With an offset, best-effort `workoutDate` / `previousWorkoutDate` are local dates too. Without one, both endpoints keep UTC days, so existing clients see no change. **Daily driver:** the iOS app keeps UTC days on these two endpoints until it sends the offset ([tempo-ios-app#89](https://github.com/trevordavies095/tempo-ios-app/issues/89)).
 - **52-week chart dates** - Week labels and month ticks on the dashboard 52-week chart showed a day early west of UTC, because API dates (`yyyy-MM-dd`) were read as UTC midnight. The dashboard's default 7-day workout list also used UTC dates. Week numbers in the chart link no longer slip by a week across a daylight-saving change.
-
 - **Screens refresh after changes** - After a crop, the Workout overview's time series and Similar runs now refresh, and Insights refreshes after any Workout edit, crop, delete or import. Before, they stayed stale until reload or a refetch on focus. A Tempo export restore now refreshes every cached screen, including the heart-rate zones on Settings (which loaded once and ignored the refresh). Media uploads and deletes refresh thumbnails on the dashboard and Activities. Renaming or retiring a shoe updates open Workouts. After **Sync now** on the intervals.icu card imports runs, the dashboard and lists show them.
 
 ### Changed
 - **Frontend refreshes by what changed** - `frontend/lib/queries.ts` holds every server read's key and fetch, and `invalidateAfter(change)` maps each change (Workout edited, cropped, deleted, imported, recalculated, shoes, zones, restore) to the reads it affects. Mutations report what happened instead of listing keys. This replaces `lib/queryUtils.ts`, 15 hand-written invalidation calls and four copies of the Similar runs query.
 - **Frontend unit tests** - Vitest (`npm test` in `frontend/`), run in CI with lint. The first tests cover the refresh rules and local-date parsing.
 - **One local calendar module** - Stats endpoints, the Workouts date filter and best efforts share one `LocalCalendar` for local days, Monday-start weeks and their UTC windows, in place of 16 inline offset conversions and an unused `TimezoneHelper`. The command center has a matching `lib/localCalendar.ts` for parsing and formatting `yyyy-MM-dd` and the browser offset, replacing five copies.
+- **Docs rewrite** - The README and the install, deployment, user guide, developer and troubleshooting pages are rewritten, most of them much shorter.
+
+### Security
+- **Dependency updates (#298)** - Next.js 16.4.1 → 16.4.6 and the `minimatch` used by the frontend's lint tooling 10.2.6 → 11.0.9, for the open Dependabot alerts (all medium).
 
 ## [2.12.0] - 2026-11-19
 

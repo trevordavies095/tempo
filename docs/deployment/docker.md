@@ -22,7 +22,7 @@ Pick a release from [GitHub Releases](https://github.com/trevordavies095/tempo/r
 
 ```bash
 mkdir -p ~/tempo && cd ~/tempo
-TAG=v2.12.0
+TAG=v2.13.0
 curl -fsSLO "https://raw.githubusercontent.com/trevordavies095/tempo/$TAG/docker-compose.prod.yml"
 curl -fsSLO "https://raw.githubusercontent.com/trevordavies095/tempo/$TAG/.env.example"
 ```
