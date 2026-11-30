@@ -3,7 +3,7 @@
   "info": {
     "title": "Tempo API",
     "description": "HTTP API for Tempo, a self-hosted running tracker. Protected routes accept `Authorization: Bearer` with either a JWT (interactive web session) or an API key generated in Settings (prefix `tmp_`). Machine clients (CLI, automation) typically use API keys; JWTs are usually issued via cookie after login.",
-    "version": "2.12.0"
+    "version": "2.13.0"
   },
   "paths": {
     "/auth/register": {
@@ -1175,7 +1175,7 @@
           {
             "name": "from",
             "in": "query",
-            "description": "Optional first workout date to include (yyyy-MM-dd, UTC, inclusive)",
+            "description": "Optional first workout date to include (yyyy-MM-dd, local, inclusive)",
             "schema": {
               "type": "string"
             }
@@ -1183,7 +1183,7 @@
           {
             "name": "to",
             "in": "query",
-            "description": "Optional last workout date to include (yyyy-MM-dd, UTC, inclusive)",
+            "description": "Optional last workout date to include (yyyy-MM-dd, local, inclusive)",
             "schema": {
               "type": "string"
             }
@@ -1191,9 +1191,18 @@
           {
             "name": "since",
             "in": "query",
-            "description": "Optional date (yyyy-MM-dd, UTC): return only PRs set on or after it, with previousTimeS, previousWorkoutId and previousWorkoutDate",
+            "description": "Optional date (yyyy-MM-dd, local): return only PRs set on or after it, with previousTimeS, previousWorkoutId and previousWorkoutDate",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "timezoneOffsetMinutes",
+            "in": "query",
+            "description": "Timezone offset in minutes (negative for timezones behind UTC), same as other stats endpoints. Sets the local day that from, to and since cover; omitted means UTC days.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         ],
@@ -1516,7 +1525,7 @@
           "Workouts"
         ],
         "summary": "List workouts with pagination and filtering",
-        "description": "Returns a paginated list of workouts with optional filtering by date range, distance, keyword search,\nand run type. Supports dynamic sorting by various fields. Dates are normalized to UTC for database queries.\nItem `route` is a ≤ 100-point GeoJSON LineString preview when stored; otherwise the full route.\nItem `media` is `{ id, mimeType }` ordered by createdAt (empty array when none).\n`splitsCount` is a SQL COUNT; split rows are not loaded.\n`timerTimeS` is FIT total timer time when known (null for non-FIT or missing Session); distinct from\n`durationS` (elapsed) and `movingTimeS`.",
+        "description": "Returns a paginated list of workouts with optional filtering by date range, distance, keyword search,\nand run type. Supports dynamic sorting by various fields. startDate and endDate are whole local days\n(midnight to end of day in the timezoneOffsetMinutes frame), converted to UTC for database queries.\nItem `route` is a ≤ 100-point GeoJSON LineString preview when stored; otherwise the full route.\nItem `media` is `{ id, mimeType }` ordered by createdAt (empty array when none).\n`splitsCount` is a SQL COUNT; split rows are not loaded.\n`personalBests` is `{ distance, distanceM, timeS }` for each all-time best effort the workout holds now\n(first efforts included, ties to the earliest workout), shortest distance first; empty array when none.\n`timerTimeS` is FIT total timer time when known (null for non-FIT or missing Session); distinct from\n`durationS` (elapsed) and `movingTimeS`.",
         "operationId": "ListWorkouts",
         "parameters": [
           {
@@ -1617,6 +1626,15 @@
             "description": "Sort order: \"asc\" or \"desc\" (default: \"desc\" for startedAt)",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "timezoneOffsetMinutes",
+            "in": "query",
+            "description": "Timezone offset in minutes (negative for timezones behind UTC), same as the stats endpoints. Sets the local day that startDate and endDate cover; omitted means UTC days.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         ],
@@ -2077,7 +2095,7 @@
           "Workouts"
         ],
         "summary": "Get workout details",
-        "description": "Retrieves complete workout data including route (as GeoJSON), splits, and weather information.\nEach split includes idx, kind, distanceM, durationS, paceS, avgHeartRateBpm (number or null),\nstartElapsedS, endElapsedS, startDistanceM (number or null), and the FIT device-lap fields\nintensity, trigger (snake_case strings or null) and stepIndex (number or null). Those three are\nnull for distance splits and for HealthKit, Strava CSV and GPX sources.\nDoes not include an embedded timeSeries array; heart-rate and other per-sample sensors are only available\nvia paginated `GET /workouts/{id}/time-series` (sparse, non-interpolated samples).\n`timerTimeS` is FIT total timer time when known (null for non-FIT or missing Session); distinct from\n`durationS` (elapsed) and `movingTimeS`.\n`heartRateZoneTimes` is five zone buckets stored per workout from the HR series and the zones in effect\nwhen last computed (import, crop, or a Relative Effort recalculation), or JSON null without an HR series.\nRaw GPX/FIT/Strava/HealthKit blobs are JSON null unless includeRaw=true. Weather humidity values\nare normalized for consistency.",
+        "description": "Retrieves complete workout data including route (as GeoJSON), splits, and weather information.\nEach split includes idx, kind, distanceM, durationS, paceS, avgHeartRateBpm (number or null),\nstartElapsedS, endElapsedS, startDistanceM (number or null), and the FIT device-lap fields\nintensity, trigger (snake_case strings or null) and stepIndex (number or null). Those three are\nnull for distance splits and for HealthKit, Strava CSV and GPX sources.\nDoes not include an embedded timeSeries array; heart-rate and other per-sample sensors are only available\nvia paginated `GET /workouts/{id}/time-series` (sparse, non-interpolated samples).\n`timerTimeS` is FIT total timer time when known (null for non-FIT or missing Session); distinct from\n`durationS` (elapsed) and `movingTimeS`.\n`heartRateZoneTimes` is five zone buckets stored per workout from the HR series and the zones in effect\nwhen last computed (import, crop, or a Relative Effort recalculation), or JSON null without an HR series.\n`personalBests` lists each all-time best effort the workout holds now (first efforts included, ties to the\nearliest workout), shortest distance first; empty array when none. `previousTimeS` is the best among workouts\nthat started earlier, or JSON null for the first effort at the distance.\nRaw GPX/FIT/Strava/HealthKit blobs are JSON null unless includeRaw=true. Weather humidity values\nare normalized for consistency.",
         "operationId": "GetWorkout",
         "parameters": [
           {
@@ -2735,7 +2753,8 @@
           },
           "workoutDate": {
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "description": "Start date (yyyy-MM-dd) of the workout the effort was set in, in the request's\n`timezoneOffsetMinutes` frame (UTC when omitted)."
           },
           "previousTimeS": {
             "type": "integer",
@@ -2750,7 +2769,7 @@
           },
           "previousWorkoutDate": {
             "type": "string",
-            "description": "UTC start date (yyyy-MM-dd) of the workout the previous best was set in, the same form as `workoutDate`;\nnull whenever `previousTimeS` is.",
+            "description": "Start date (yyyy-MM-dd) of the workout the previous best was set in, the same form as `workoutDate`;\nnull whenever `previousTimeS` is.",
             "nullable": true
           }
         },
@@ -3344,6 +3363,62 @@
         },
         "additionalProperties": false,
         "description": "Media stub on workout list items."
+      },
+      "PersonalBestDetailDocument": {
+        "required": [
+          "distance",
+          "distanceM",
+          "timeS"
+        ],
+        "type": "object",
+        "properties": {
+          "distance": {
+            "minLength": 1,
+            "type": "string",
+            "description": "Distance name, e.g. \"5K\"."
+          },
+          "distanceM": {
+            "type": "number",
+            "format": "double"
+          },
+          "timeS": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousTimeS": {
+            "type": "integer",
+            "description": "Best among workouts that started earlier; null for the first effort at the distance.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "An all-time best effort the workout holds now, with the best it beat\n(`personalBests` on `GET /workouts/{id}`)."
+      },
+      "PersonalBestDocument": {
+        "required": [
+          "distance",
+          "distanceM",
+          "timeS"
+        ],
+        "type": "object",
+        "properties": {
+          "distance": {
+            "minLength": 1,
+            "type": "string",
+            "description": "Distance name, e.g. \"5K\"."
+          },
+          "distanceM": {
+            "type": "number",
+            "format": "double"
+          },
+          "timeS": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An all-time best effort the workout holds now (`personalBests` on `GET /workouts` items)."
       },
       "PutIntervalsIcuConnectionRequest": {
         "type": "object",
@@ -4129,6 +4204,7 @@
           "distanceM",
           "durationS",
           "id",
+          "personalBests",
           "splits",
           "startedAt"
         ],
@@ -4314,6 +4390,13 @@
             "items": {
               "$ref": "#/components/schemas/WorkoutSplitDocument"
             }
+          },
+          "personalBests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalBestDetailDocument"
+            },
+            "description": "All-time best efforts this workout holds now, shortest distance first; empty when none."
           }
         },
         "additionalProperties": false,
@@ -4327,6 +4410,7 @@
           "hasRoute",
           "id",
           "media",
+          "personalBests",
           "splitsCount",
           "startedAt"
         ],
@@ -4481,6 +4565,13 @@
             "items": {
               "$ref": "#/components/schemas/MediaRefDocument"
             }
+          },
+          "personalBests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalBestDocument"
+            },
+            "description": "All-time best efforts this workout holds now, shortest distance first; empty when none."
           }
         },
         "additionalProperties": false,

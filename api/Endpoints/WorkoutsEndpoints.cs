@@ -155,6 +155,7 @@ public static class WorkoutsEndpoints
     /// List workouts with pagination and filtering
     /// </summary>
     /// <param name="db">Database context</param>
+    /// <param name="bestEffortService">Best effort service</param>
     /// <param name="logger">Logger instance</param>
     /// <param name="page">Page number (default: 1)</param>
     /// <param name="pageSize">Items per page (default: 20, max: 100)</param>
@@ -166,18 +167,23 @@ public static class WorkoutsEndpoints
     /// <param name="runType">Filter by run type (exact match; one of the values in the runType enum)</param>
     /// <param name="sortBy">Sort field: "name", "duration", "distance", "elevation", "relativeeffort", or default "startedAt"</param>
     /// <param name="sortOrder">Sort order: "asc" or "desc" (default: "desc" for startedAt)</param>
+    /// <param name="timezoneOffsetMinutes">Timezone offset in minutes (negative for timezones behind UTC), same as the stats endpoints. Sets the local day that startDate and endDate cover; omitted means UTC days.</param>
     /// <returns>Paginated list of workouts with metadata</returns>
     /// <remarks>
     /// Returns a paginated list of workouts with optional filtering by date range, distance, keyword search,
-    /// and run type. Supports dynamic sorting by various fields. Dates are normalized to UTC for database queries.
+    /// and run type. Supports dynamic sorting by various fields. startDate and endDate are whole local days
+    /// (midnight to end of day in the timezoneOffsetMinutes frame), converted to UTC for database queries.
     /// Item <c>route</c> is a ≤ 100-point GeoJSON LineString preview when stored; otherwise the full route.
     /// Item <c>media</c> is <c>{ id, mimeType }</c> ordered by createdAt (empty array when none).
     /// <c>splitsCount</c> is a SQL COUNT; split rows are not loaded.
+    /// <c>personalBests</c> is <c>{ distance, distanceM, timeS }</c> for each all-time best effort the workout holds now
+    /// (first efforts included, ties to the earliest workout), shortest distance first; empty array when none.
     /// <c>timerTimeS</c> is FIT total timer time when known (null for non-FIT or missing Session); distinct from
     /// <c>durationS</c> (elapsed) and <c>movingTimeS</c>.
     /// </remarks>
     private static async Task<IResult> ListWorkouts(
         TempoDbContext db,
+        BestEffortService bestEffortService,
         ILogger<Program> logger,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
@@ -188,8 +194,11 @@ public static class WorkoutsEndpoints
         [FromQuery] string? keyword = null,
         [FromQuery] string? runType = null,
         [FromQuery] string? sortBy = null,
-        [FromQuery] string? sortOrder = null)
+        [FromQuery] string? sortOrder = null,
+        [FromQuery] int? timezoneOffsetMinutes = null)
     {
+        var calendar = new LocalCalendar(timezoneOffsetMinutes);
+
         // Validate pagination parameters
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 20;
@@ -198,7 +207,7 @@ public static class WorkoutsEndpoints
         // No default date filter - callers should explicitly pass date ranges if needed
         // This allows the activities page to show all activities by default
 
-        // Normalize dates to UTC for PostgreSQL compatibility
+        // Read each filter date as a calendar day, then query that whole local day in UTC
         if (startDate.HasValue)
         {
             var start = startDate.Value;
@@ -210,7 +219,7 @@ public static class WorkoutsEndpoints
             {
                 start = start.ToUniversalTime();
             }
-            startDate = start.Date; // Ensure start of day
+            startDate = calendar.StartOfDayUtc(start);
         }
 
         if (endDate.HasValue)
@@ -224,7 +233,7 @@ public static class WorkoutsEndpoints
             {
                 end = end.ToUniversalTime();
             }
-            endDate = end.Date.AddDays(1).AddTicks(-1); // End of day (23:59:59.999)
+            endDate = calendar.EndOfDayUtc(end);
         }
 
         // Build query (splitsCount is a SQL COUNT projection; do not Include split rows)
@@ -332,6 +341,7 @@ public static class WorkoutsEndpoints
         var workoutIds = pageRows.Select(r => r.Workout.Id).ToList();
         var listRoutes = await LoadListRouteGeoJsonAsync(db, workoutIds);
         var listMedia = await LoadListMediaAsync(db, workoutIds);
+        var personalBests = await bestEffortService.GetPersonalBestsByWorkoutAsync(db);
 
         // Map to response
         var items = pageRows.Select(row =>
@@ -381,7 +391,13 @@ public static class WorkoutsEndpoints
                 HasRoute = hasRoute,
                 Route = routeGeoJson,
                 SplitsCount = row.SplitsCount,
-                Media = listMedia.GetValueOrDefault(w.Id) ?? []
+                Media = listMedia.GetValueOrDefault(w.Id) ?? [],
+                PersonalBests = personalBests[w.Id].Select(b => new PersonalBestDocument
+                {
+                    Distance = b.Distance,
+                    DistanceM = b.DistanceM,
+                    TimeS = b.TimeS
+                }).ToList()
             };
         }).ToList();
 
@@ -1064,6 +1080,7 @@ public static class WorkoutsEndpoints
     /// <param name="id">Workout ID</param>
     /// <param name="db">Database context</param>
     /// <param name="weatherService">Weather service</param>
+    /// <param name="bestEffortService">Best effort service</param>
     /// <param name="logger">Logger instance</param>
     /// <param name="includeRaw">
     /// When true, include raw GPX/FIT/Strava/HealthKit JSON blobs. Defaults to false: those four
@@ -1082,6 +1099,9 @@ public static class WorkoutsEndpoints
     /// <c>durationS</c> (elapsed) and <c>movingTimeS</c>.
     /// <c>heartRateZoneTimes</c> is five zone buckets stored per workout from the HR series and the zones in effect
     /// when last computed (import, crop, or a Relative Effort recalculation), or JSON null without an HR series.
+    /// <c>personalBests</c> lists each all-time best effort the workout holds now (first efforts included, ties to the
+    /// earliest workout), shortest distance first; empty array when none. <c>previousTimeS</c> is the best among workouts
+    /// that started earlier, or JSON null for the first effort at the distance.
     /// Raw GPX/FIT/Strava/HealthKit blobs are JSON null unless includeRaw=true. Weather humidity values
     /// are normalized for consistency.
     /// </remarks>
@@ -1089,6 +1109,7 @@ public static class WorkoutsEndpoints
         Guid id,
         TempoDbContext db,
         WeatherService weatherService,
+        BestEffortService bestEffortService,
         ILogger<Program> logger,
         [FromQuery] bool includeRaw = false)
     {
@@ -1241,6 +1262,7 @@ public static class WorkoutsEndpoints
         }
 
         var heartRateZoneTimes = BuildHeartRateZoneTimes(workout);
+        var personalBests = await bestEffortService.GetPersonalBestsForWorkoutAsync(db, workout.Id, workout.StartedAt);
 
         return Results.Ok(new WorkoutDetailDocument
         {
@@ -1283,7 +1305,14 @@ public static class WorkoutsEndpoints
             RawHealthKitData = rawHealthKitData,
             CreatedAt = workout.CreatedAt,
             Route = routeGeoJson,
-            Splits = splits
+            Splits = splits,
+            PersonalBests = personalBests.Select(b => new PersonalBestDetailDocument
+            {
+                Distance = b.Distance,
+                DistanceM = b.DistanceM,
+                TimeS = b.TimeS,
+                PreviousTimeS = b.PreviousTimeS
+            }).ToList()
         });
     }
 

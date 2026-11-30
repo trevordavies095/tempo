@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Tempo.Api.Data;
 using Tempo.Api.Models;
 using Tempo.Api.Services;
+using Tempo.Api.Utils;
 using Tempo.Api.Tests.Infrastructure;
 using Xunit;
 
@@ -627,12 +628,127 @@ public class BestEffortServiceTests : IAsyncLifetime
         result.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task GetBestEffortsAsync_WithCalendar_FiltersAndDatesByLocalDay()
+    {
+        // 22:00 on Oct 28 in EST (UTC-5) is 03:00 Oct 29 UTC
+        var evening = await TestDataSeeder.SeedWorkoutAsync(
+            _db, startedAt: new DateTime(2026, 10, 29, 3, 0, 0, DateTimeKind.Utc), distanceM: 10000);
+        await SeedWorkoutBestEffortAsync(evening, "5K", 1250);
+        var day = new DateOnly(2026, 10, 28);
+
+        var local = await _service.GetBestEffortsAsync(_db, day, day, new LocalCalendar(-300));
+        var utc = await _service.GetBestEffortsAsync(_db, day, day);
+
+        var fiveK = local.Should().ContainSingle().Which;
+        fiveK.WorkoutId.Should().Be(evening.Id.ToString());
+        fiveK.WorkoutDate.Should().Be("2026-10-28");
+        utc.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetBestEffortPrsAsync_WithCalendar_JudgesSinceByLocalDay()
+    {
+        await SeedDatedEffortAsync(new DateOnly(2026, 9, 1), "5K", 1300);
+        // 21:00 on Oct 25 in EST is 02:00 Oct 26 UTC: before since locally, on since in UTC
+        var evening = await TestDataSeeder.SeedWorkoutAsync(
+            _db, startedAt: new DateTime(2026, 10, 26, 2, 0, 0, DateTimeKind.Utc), distanceM: 10000);
+        await SeedWorkoutBestEffortAsync(evening, "5K", 1250);
+
+        var local = await _service.GetBestEffortPrsAsync(_db, Since, calendar: new LocalCalendar(-300));
+        var utc = await _service.GetBestEffortPrsAsync(_db, Since);
+
+        local.Should().BeEmpty();
+        utc.Should().ContainSingle().Which.WorkoutDate.Should().Be("2026-10-26");
+    }
+
     private async Task<Workout> SeedDatedEffortAsync(DateOnly date, string distance, int timeS)
     {
         var workout = await TestDataSeeder.SeedWorkoutAsync(
             _db,
             startedAt: date.ToDateTime(new TimeOnly(8, 0), DateTimeKind.Utc),
             distanceM: 10000);
+        await SeedWorkoutBestEffortAsync(workout, distance, timeS);
+        return workout;
+    }
+
+    #endregion
+
+    #region Personal bests
+
+    [Fact]
+    public async Task GetPersonalBestsByWorkoutAsync_GroupsHeldBestsByWorkout_ShortestFirst()
+    {
+        var holder = await SeedDatedEffortAsync(new DateOnly(2026, 9, 1), "5K", 1300);
+        await SeedWorkoutBestEffortAsync(holder, "1K", 240);
+        var tenK = await SeedDatedEffortAsync(new DateOnly(2026, 9, 2), "10K", 2700);
+        var none = await SeedDatedEffortAsync(new DateOnly(2026, 9, 3), "5K", 1400);
+
+        var result = await _service.GetPersonalBestsByWorkoutAsync(_db);
+
+        result[holder.Id].Select(b => b.Distance).Should().Equal("1K", "5K");
+        result[tenK.Id].Select(b => b.Distance).Should().Equal("10K");
+        result[none.Id].Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetPersonalBestsForWorkoutAsync_BeatenBestMovesToTheFasterWorkout()
+    {
+        var old = await SeedDatedEffortAsync(new DateOnly(2026, 9, 1), "5K", 1300);
+        await SeedWorkoutBestEffortAsync(old, "1K", 240);
+        var faster = await SeedDatedEffortAsync(new DateOnly(2026, 10, 1), "5K", 1250);
+
+        var oldBests = await _service.GetPersonalBestsForWorkoutAsync(_db, old.Id, old.StartedAt);
+        var fasterBests = await _service.GetPersonalBestsForWorkoutAsync(_db, faster.Id, faster.StartedAt);
+
+        // Still holds its other distance, a first effort
+        var oneK = oldBests.Should().ContainSingle().Which;
+        oneK.Distance.Should().Be("1K");
+        oneK.PreviousTimeS.Should().BeNull();
+
+        var fiveK = fasterBests.Should().ContainSingle().Which;
+        fiveK.TimeS.Should().Be(1250);
+        fiveK.PreviousTimeS.Should().Be(1300);
+    }
+
+    [Fact]
+    public async Task GetPersonalBestsForWorkoutAsync_Tie_StaysWithEarliestWorkout()
+    {
+        var later = await SeedDatedEffortAsync(new DateOnly(2026, 10, 1), "5K", 1300);
+        var earliest = await SeedDatedEffortAsync(new DateOnly(2026, 9, 1), "5K", 1300);
+
+        (await _service.GetPersonalBestsForWorkoutAsync(_db, earliest.Id, earliest.StartedAt))
+            .Should().ContainSingle();
+        (await _service.GetPersonalBestsForWorkoutAsync(_db, later.Id, later.StartedAt))
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetPersonalBestsForWorkoutAsync_PreviousIsAnEarlierWorkoutTheSameDay()
+    {
+        await SeedDatedEffortAsync(new DateOnly(2026, 9, 1), "5K", 1400);
+        await SeedEffortAtAsync(new DateTime(2026, 10, 1, 7, 0, 0, DateTimeKind.Utc), "5K", 1300);
+        var evening = await SeedEffortAtAsync(new DateTime(2026, 10, 1, 18, 0, 0, DateTimeKind.Utc), "5K", 1250);
+
+        var result = await _service.GetPersonalBestsForWorkoutAsync(_db, evening.Id, evening.StartedAt);
+
+        result.Should().ContainSingle().Which.PreviousTimeS.Should().Be(1300);
+    }
+
+    [Fact]
+    public async Task GetPersonalBestsForWorkoutAsync_PreviousIgnoresLaterWorkouts()
+    {
+        var first = await SeedDatedEffortAsync(new DateOnly(2026, 9, 1), "5K", 1250);
+        await SeedDatedEffortAsync(new DateOnly(2026, 10, 1), "5K", 1300);
+
+        var result = await _service.GetPersonalBestsForWorkoutAsync(_db, first.Id, first.StartedAt);
+
+        result.Should().ContainSingle().Which.PreviousTimeS.Should().BeNull();
+    }
+
+    private async Task<Workout> SeedEffortAtAsync(DateTime startedAt, string distance, int timeS)
+    {
+        var workout = await TestDataSeeder.SeedWorkoutAsync(_db, startedAt: startedAt, distanceM: 10000);
         await SeedWorkoutBestEffortAsync(workout, distance, timeS);
         return workout;
     }

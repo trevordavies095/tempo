@@ -1,4 +1,5 @@
 import type { WeatherData } from './weather';
+import { browserTimezoneOffsetMinutes } from './localCalendar';
 
 const API_BASE_URL = '/api';
 
@@ -107,6 +108,18 @@ export interface WorkoutImportResponse {
   splitsCount: number;
 }
 
+/** An all-time best effort a Workout holds now; first efforts at a distance count. */
+export interface PersonalBest {
+  distance: string;
+  distanceM: number;
+  timeS: number;
+}
+
+export interface PersonalBestDetail extends PersonalBest {
+  /** Best among Workouts that started earlier; null for the first effort at the distance. */
+  previousTimeS: number | null;
+}
+
 export interface WorkoutListItem {
   id: string;
   startedAt: string;
@@ -142,6 +155,7 @@ export interface WorkoutListItem {
     coordinates: [number, number][];
   } | null;
   splitsCount: number;
+  personalBests: PersonalBest[];
 }
 
 export interface WorkoutsListResponse {
@@ -167,6 +181,8 @@ export interface WorkoutsListParams {
 
 export interface WorkoutDetail {
   id: string;
+  /** Shortest distance first; empty when the Workout holds none. */
+  personalBests: PersonalBestDetail[];
   startedAt: string;
   durationS: number;
   distanceM: number;
@@ -297,6 +313,10 @@ function buildQueryParams(params?: WorkoutsListParams): URLSearchParams {
   }
   if (params?.endDate) {
     searchParams.set('endDate', params.endDate);
+  }
+  if (params?.startDate || params?.endDate) {
+    // Date filters are local days; the server needs the offset to find their UTC bounds
+    searchParams.set('timezoneOffsetMinutes', browserTimezoneOffsetMinutes().toString());
   }
   if (params?.minDistanceM !== undefined) {
     searchParams.set('minDistanceM', params.minDistanceM.toString());
@@ -946,7 +966,7 @@ export interface BestEffortsResponse {
   distances: BestEffortItem[];
 }
 
-/** Optional range for best efforts; all dates are inclusive `yyyy-MM-dd`. */
+/** Optional range for best efforts; all dates are inclusive local `yyyy-MM-dd` days. */
 export interface BestEffortsParams {
   from?: string;
   to?: string;
@@ -958,6 +978,9 @@ export async function getBestEfforts(params: BestEffortsParams = {}): Promise<Be
   if (params.from) searchParams.set('from', params.from);
   if (params.to) searchParams.set('to', params.to);
   if (params.since) searchParams.set('since', params.since);
+  if (params.from || params.to || params.since) {
+    searchParams.set('timezoneOffsetMinutes', browserTimezoneOffsetMinutes().toString());
+  }
 
   const queryString = searchParams.toString();
   const url = `${API_BASE_URL}/stats/best-efforts${queryString ? `?${queryString}` : ''}`;

@@ -7,6 +7,7 @@ import { formatDistance, formatDuration, formatPace, formatDateTime, getWorkoutD
 import { listDisplayDurationS } from '@/lib/workoutClocks';
 import { useSettings } from '@/lib/settings';
 import { Card } from '@/components/ui/Card';
+import { PersonalBestTrophy } from '@/components/PersonalBestTrophy';
 import { isRunType, RUN_TYPE_BADGE } from '@/lib/runTypes';
 
 // Dynamically import WorkoutMap to avoid SSR issues with Leaflet
@@ -37,6 +38,7 @@ export default function WorkoutCard({ workout }: WorkoutCardProps) {
           <div className="flex-1 min-w-0">
             <h3 className="text-xl font-semibold text-ink mb-1">
               {getWorkoutDisplayName(workout.name, workout.startedAt)}
+              <PersonalBestTrophy bests={workout.personalBests} className="ml-2 h-5 w-5 align-[-0.125em]" />
             </h3>
             <p className="text-sm text-muted">
               {formatDateTime(workout.startedAt)}

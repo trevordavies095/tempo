@@ -347,6 +347,34 @@ public class ListWorkoutsTests : IClassFixture<TempoWebApplicationFactory>
         result.TotalCount.Should().Be(0);
     }
 
+    [Fact]
+    public async Task ListWorkouts_DateFilterCoversTheLocalDay_WhenTimezoneOffsetSpecified()
+    {
+        // Arrange: 21:30 on June 15 in EDT (UTC-4) is 01:30 June 16 UTC
+        await EnsureCleanDatabaseAsync();
+        var client = await TestHttpClientFactory.CreateAuthenticatedClientAsync(_factory);
+
+        using (var scope = _factory.Server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TempoDbContext>();
+            await TestDataSeeder.SeedWorkoutAsync(db, startedAt: new DateTime(2024, 6, 16, 1, 30, 0, DateTimeKind.Utc), name: "Evening run");
+            await TestDataSeeder.SeedWorkoutAsync(db, startedAt: new DateTime(2024, 6, 15, 3, 0, 0, DateTimeKind.Utc), name: "Previous evening");
+        }
+
+        // Act
+        var local = await client.GetAsync("/workouts?startDate=2024-06-15&endDate=2024-06-15&timezoneOffsetMinutes=-240");
+        var utc = await client.GetAsync("/workouts?startDate=2024-06-15&endDate=2024-06-15");
+
+        // Assert: the local day holds only the evening run; without an offset days stay UTC
+        var localResult = await local.Content.ReadFromJsonAsync<JsonElement>();
+        localResult.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString())
+            .Should().Equal("Evening run");
+
+        var utcResult = await utc.Content.ReadFromJsonAsync<JsonElement>();
+        utcResult.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString())
+            .Should().Equal("Previous evening");
+    }
+
     #endregion
 
     #region Distance Filter Tests
@@ -1106,6 +1134,53 @@ public class ListWorkoutsTests : IClassFixture<TempoWebApplicationFactory>
 
         var withoutMediaItem = items.Single(i => i.GetProperty("id").GetGuid() == withoutMediaId);
         withoutMediaItem.GetProperty("media").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task PersonalBests_OnListAndDetail_AreOnlyTheOnesTheWorkoutHolds()
+    {
+        await EnsureCleanDatabaseAsync();
+        var client = await TestHttpClientFactory.CreateAuthenticatedClientAsync(_factory);
+
+        Guid beatenId;
+        Guid holderId;
+        using (var scope = _factory.Server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TempoDbContext>();
+            var beaten = await TestDataSeeder.SeedWorkoutAsync(
+                db, startedAt: new DateTime(2024, 6, 1, 10, 0, 0, DateTimeKind.Utc), name: "Beaten");
+            var holder = await TestDataSeeder.SeedWorkoutAsync(
+                db, startedAt: new DateTime(2024, 6, 2, 10, 0, 0, DateTimeKind.Utc), name: "Holder");
+            beatenId = beaten.Id;
+            holderId = holder.Id;
+            db.WorkoutBestEfforts.AddRange(
+                new WorkoutBestEffort { WorkoutId = beatenId, Distance = "5K", DistanceM = 5000, TimeS = 1408 },
+                new WorkoutBestEffort { WorkoutId = holderId, Distance = "5K", DistanceM = 5000, TimeS = 1366 },
+                new WorkoutBestEffort { WorkoutId = holderId, Distance = "1K", DistanceM = 1000, TimeS = 256 });
+            await db.SaveChangesAsync();
+        }
+
+        // The record is judged against every workout, not just the ones the filter returns
+        var filtered = await client.GetFromJsonAsync<JsonElement>("/workouts?endDate=2024-06-01");
+        filtered.GetProperty("items").EnumerateArray().Single()
+            .GetProperty("personalBests").GetArrayLength().Should().Be(0);
+
+        var list = await client.GetFromJsonAsync<JsonElement>("/workouts");
+        var listBests = list.GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("id").GetGuid() == holderId)
+            .GetProperty("personalBests").EnumerateArray().ToList();
+        listBests.Select(b => b.GetProperty("distance").GetString()).Should().Equal("1K", "5K");
+        listBests[1].EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("distance", "distanceM", "timeS");
+        listBests[1].GetProperty("timeS").GetInt32().Should().Be(1366);
+
+        var detail = await client.GetFromJsonAsync<JsonElement>($"/workouts/{holderId}");
+        var detailBests = detail.GetProperty("personalBests").EnumerateArray().ToList();
+        detailBests.Select(b => b.GetProperty("distance").GetString()).Should().Equal("1K", "5K");
+        detailBests[0].GetProperty("previousTimeS").ValueKind.Should().Be(JsonValueKind.Null);
+        detailBests[1].GetProperty("previousTimeS").GetInt32().Should().Be(1408);
+
+        var beatenDetail = await client.GetFromJsonAsync<JsonElement>($"/workouts/{beatenId}");
+        beatenDetail.GetProperty("personalBests").GetArrayLength().Should().Be(0);
     }
 
     [Fact]

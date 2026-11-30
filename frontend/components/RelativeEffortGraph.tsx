@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Line, XAxis, YAxis, ResponsiveContainer, Tooltip, ComposedChart, ReferenceArea } from 'recharts';
-import { getRelativeEffortStats } from '@/lib/api';
+import { statsQueries } from '@/lib/queries';
 import { calculateYAxisTicks, calculateYAxisMax } from '@/utils/chartUtils';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -84,13 +84,7 @@ function DayTick({
 }
 
 export default function RelativeEffortGraph() {
-  // Get timezone offset in minutes (negative for timezones ahead of UTC)
-  const timezoneOffsetMinutes = -new Date().getTimezoneOffset();
-
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['relativeEffortStats', timezoneOffsetMinutes],
-    queryFn: () => getRelativeEffortStats(timezoneOffsetMinutes),
-  });
+  const { data, isLoading, isError, error } = useQuery(statsQueries.relativeEffort());
 
   // Calculate current day of week (0=Monday, 6=Sunday)
   const now = new Date();

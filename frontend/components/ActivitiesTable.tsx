@@ -5,6 +5,7 @@ import { listDisplayDurationS } from '@/lib/workoutClocks';
 import { formatActivityDate } from '@/utils/dateUtils';
 import { type SortColumn, type SortOrder } from '@/hooks/useActivitiesFilters';
 import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
+import { PersonalBestTrophy } from '@/components/PersonalBestTrophy';
 
 interface ActivitiesTableProps {
   workouts: WorkoutListItem[];
@@ -106,6 +107,7 @@ export default function ActivitiesTable({
                 >
                   {getWorkoutDisplayName(workout.name, workout.startedAt)}
                 </Link>
+                <PersonalBestTrophy bests={workout.personalBests} className="ml-2 h-4 w-4 align-[-0.125em]" />
               </td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-ink">
                 {formatDuration(listDisplayDurationS(workout))}
