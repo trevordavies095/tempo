@@ -155,6 +155,7 @@ public static class WorkoutsEndpoints
     /// List workouts with pagination and filtering
     /// </summary>
     /// <param name="db">Database context</param>
+    /// <param name="bestEffortService">Best effort service</param>
     /// <param name="logger">Logger instance</param>
     /// <param name="page">Page number (default: 1)</param>
     /// <param name="pageSize">Items per page (default: 20, max: 100)</param>
@@ -175,11 +176,14 @@ public static class WorkoutsEndpoints
     /// Item <c>route</c> is a ≤ 100-point GeoJSON LineString preview when stored; otherwise the full route.
     /// Item <c>media</c> is <c>{ id, mimeType }</c> ordered by createdAt (empty array when none).
     /// <c>splitsCount</c> is a SQL COUNT; split rows are not loaded.
+    /// <c>personalBests</c> is <c>{ distance, distanceM, timeS }</c> for each all-time best effort the workout holds now
+    /// (first efforts included, ties to the earliest workout), shortest distance first; empty array when none.
     /// <c>timerTimeS</c> is FIT total timer time when known (null for non-FIT or missing Session); distinct from
     /// <c>durationS</c> (elapsed) and <c>movingTimeS</c>.
     /// </remarks>
     private static async Task<IResult> ListWorkouts(
         TempoDbContext db,
+        BestEffortService bestEffortService,
         ILogger<Program> logger,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
@@ -337,6 +341,7 @@ public static class WorkoutsEndpoints
         var workoutIds = pageRows.Select(r => r.Workout.Id).ToList();
         var listRoutes = await LoadListRouteGeoJsonAsync(db, workoutIds);
         var listMedia = await LoadListMediaAsync(db, workoutIds);
+        var personalBests = await bestEffortService.GetPersonalBestsByWorkoutAsync(db);
 
         // Map to response
         var items = pageRows.Select(row =>
@@ -386,7 +391,13 @@ public static class WorkoutsEndpoints
                 HasRoute = hasRoute,
                 Route = routeGeoJson,
                 SplitsCount = row.SplitsCount,
-                Media = listMedia.GetValueOrDefault(w.Id) ?? []
+                Media = listMedia.GetValueOrDefault(w.Id) ?? [],
+                PersonalBests = personalBests[w.Id].Select(b => new PersonalBestDocument
+                {
+                    Distance = b.Distance,
+                    DistanceM = b.DistanceM,
+                    TimeS = b.TimeS
+                }).ToList()
             };
         }).ToList();
 
@@ -1069,6 +1080,7 @@ public static class WorkoutsEndpoints
     /// <param name="id">Workout ID</param>
     /// <param name="db">Database context</param>
     /// <param name="weatherService">Weather service</param>
+    /// <param name="bestEffortService">Best effort service</param>
     /// <param name="logger">Logger instance</param>
     /// <param name="includeRaw">
     /// When true, include raw GPX/FIT/Strava/HealthKit JSON blobs. Defaults to false: those four
@@ -1087,6 +1099,9 @@ public static class WorkoutsEndpoints
     /// <c>durationS</c> (elapsed) and <c>movingTimeS</c>.
     /// <c>heartRateZoneTimes</c> is five zone buckets stored per workout from the HR series and the zones in effect
     /// when last computed (import, crop, or a Relative Effort recalculation), or JSON null without an HR series.
+    /// <c>personalBests</c> lists each all-time best effort the workout holds now (first efforts included, ties to the
+    /// earliest workout), shortest distance first; empty array when none. <c>previousTimeS</c> is the best among workouts
+    /// that started earlier, or JSON null for the first effort at the distance.
     /// Raw GPX/FIT/Strava/HealthKit blobs are JSON null unless includeRaw=true. Weather humidity values
     /// are normalized for consistency.
     /// </remarks>
@@ -1094,6 +1109,7 @@ public static class WorkoutsEndpoints
         Guid id,
         TempoDbContext db,
         WeatherService weatherService,
+        BestEffortService bestEffortService,
         ILogger<Program> logger,
         [FromQuery] bool includeRaw = false)
     {
@@ -1246,6 +1262,7 @@ public static class WorkoutsEndpoints
         }
 
         var heartRateZoneTimes = BuildHeartRateZoneTimes(workout);
+        var personalBests = await bestEffortService.GetPersonalBestsForWorkoutAsync(db, workout.Id, workout.StartedAt);
 
         return Results.Ok(new WorkoutDetailDocument
         {
@@ -1288,7 +1305,14 @@ public static class WorkoutsEndpoints
             RawHealthKitData = rawHealthKitData,
             CreatedAt = workout.CreatedAt,
             Route = routeGeoJson,
-            Splits = splits
+            Splits = splits,
+            PersonalBests = personalBests.Select(b => new PersonalBestDetailDocument
+            {
+                Distance = b.Distance,
+                DistanceM = b.DistanceM,
+                TimeS = b.TimeS,
+                PreviousTimeS = b.PreviousTimeS
+            }).ToList()
         });
     }
 

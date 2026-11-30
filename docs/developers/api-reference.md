@@ -218,7 +218,7 @@ Response: `{ items, totalCount, page, pageSize, totalPages }`. The same envelope
 | `sortBy` | `startedAt` (default), `name`, `duration`, `distance`, `elevation`, `relativeEffort`. |
 | `sortOrder` | `asc` or `desc`. With neither param, newest first. **With `sortBy` and no `sortOrder`, ascending.** |
 
-List items carry a route preview (≤ 100 points) when stored, `splitsCount`, and `media: [{ id, mimeType }]`. They do not carry splits, notes, shoe, weather, or `heartRateZoneTimes`.
+List items carry a route preview (≤ 100 points) when stored, `splitsCount`, `media: [{ id, mimeType }]`, and `personalBests: [{ distance, distanceM, timeS }]` (see [Detail](#detail-get-workoutsid)). They do not carry splits, notes, shoe, weather, or `heartRateZoneTimes`.
 
 ### Detail: `GET /workouts/{id}`
 
@@ -226,6 +226,7 @@ List items carry a route preview (≤ 100 points) when stored, `splitsCount`, an
 - `rawGpxData`, `rawFitData`, `rawStravaData`, `rawHealthKitData` are `null` unless `?includeRaw=true`.
 - Does **not** embed time series; use `/time-series`.
 - `heartRateZoneTimes`: five `{ zone, timeS }` (zones 1–5), computed from the HR series with the zones in effect at last derivation (import, crop, Relative Effort recalculation). `null` without an HR series.
+- `personalBests`: the all-time best efforts this Workout holds **now**, as `{ distance, distanceM, timeS, previousTimeS }`, shortest distance first; `[]` when none. The holders are the same as in `GET /stats/best-efforts` without dates: first efforts count and ties go to the earliest Workout. `previousTimeS` (detail only) is the best among Workouts that started earlier, or `null` for a first effort. Computed on read, so importing, deleting, or cropping one Workout can change another's: clients that cache Workouts should refresh them after such a change.
 - Each split has `kind`: `distance` (unit-derived km or mile, replaced by split recalculation) or `device_lap` (laps the device wrote; survive split recalculation, deleted by crop). `intensity` (`active`, `rest`, `warmup`, `cooldown`, `recovery`, `interval`, `other`), `trigger` (FIT `lap_trigger`, snake_case), and `stepIndex` are set only on FIT device laps; they are `null` on `distance` splits and on HealthKit, Strava CSV, and GPX Workouts, so clients picking out work reps need a pace-based fallback.
 - `healthKitUuid` is set when the Workout was imported (or matched) from HealthKit; also on list items.
 

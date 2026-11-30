@@ -64,16 +64,19 @@ const cases: { change: DataChange; stale: Read[]; removed?: Read[] }[] = [
   { change: { kind: 'workoutEdited', workoutId: W }, stale: [...ACROSS_WORKOUTS, 'workout'] },
   {
     change: { kind: 'workoutDeleted', workoutId: W },
-    stale: ACROSS_WORKOUTS.filter((r) => r !== 'similarRoutes'),
+    stale: [...ACROSS_WORKOUTS.filter((r) => r !== 'similarRoutes'), 'otherWorkout'],
     removed: ['workout', 'timeSeries', 'media', 'similarRoutes'],
   },
-  { change: { kind: 'workoutCropped', workoutId: W }, stale: [...ACROSS_WORKOUTS, 'workout', 'timeSeries'] },
+  {
+    change: { kind: 'workoutCropped', workoutId: W },
+    stale: [...ACROSS_WORKOUTS, 'workout', 'otherWorkout', 'timeSeries'],
+  },
   { change: { kind: 'workoutMediaChanged', workoutId: W }, stale: ['workoutList', 'workout', 'media'] },
-  { change: { kind: 'workoutsImported' }, stale: ACROSS_WORKOUTS },
+  { change: { kind: 'workoutsImported' }, stale: [...ACROSS_WORKOUTS, 'workout', 'otherWorkout'] },
   { change: { kind: 'workoutsRecalculated' }, stale: [...ACROSS_WORKOUTS, 'workout', 'otherWorkout'] },
   {
     change: { kind: 'bestEffortsRecalculated' },
-    stale: ['bestEfforts', 'bestEffortPrs', 'insights', 'thresholds', 'workout', 'otherWorkout'],
+    stale: ['bestEfforts', 'bestEffortPrs', 'insights', 'thresholds', 'workoutList', 'workout', 'otherWorkout'],
   },
   { change: { kind: 'shoesChanged' }, stale: ['shoes', 'retiredShoes', 'defaultShoe', 'workout', 'otherWorkout'] },
   { change: { kind: 'defaultShoeChanged' }, stale: ['shoes', 'retiredShoes', 'defaultShoe'] },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserTimezoneOffsetMinutes, formatLocalDate, localDateAtOffset, parseLocalDate } from '@/lib/localCalendar';
+import { browserTimezoneOffsetMinutes, formatLocalDate, parseLocalDate } from '@/lib/localCalendar';
 
 // TZ is America/New_York in vitest.config.ts
 describe('localCalendar', () => {
@@ -23,17 +23,6 @@ describe('localCalendar', () => {
 
   it('round-trips', () => {
     expect(formatLocalDate(parseLocalDate('2027-12-31')!)).toBe('2027-12-31');
-  });
-
-  it('gives the API local day, not the UTC day, for an evening run', () => {
-    expect(localDateAtOffset('2026-11-11T02:00:00Z', -300)).toBe('2026-11-10');
-  });
-
-  it('applies the given offset across a daylight-saving change, like the API', () => {
-    // 00:30 EDT on Aug 4, requested in winter (EST): the API puts it on Aug 3
-    const startedAt = '2026-08-04T04:30:00Z';
-    expect(formatLocalDate(new Date(startedAt))).toBe('2026-08-04');
-    expect(localDateAtOffset(startedAt, -300)).toBe('2026-08-03');
   });
 
   it('sends minutes east of UTC', () => {

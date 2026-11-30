@@ -167,14 +167,17 @@ const ACROSS_WORKOUTS: readonly QueryKey[] = [
   roots.similarRoutes,
 ];
 
-/** Which cached reads a change makes stale, and which it removes (a deleted Workout's own reads). */
+/**
+ * Which cached reads a change makes stale, and which it removes (a deleted Workout's own reads). Adding,
+ * deleting or cropping a Workout makes every Workout's detail stale, since `personalBests` can move.
+ */
 export function affectedBy(change: DataChange): { stale: readonly QueryKey[]; removed: readonly QueryKey[] } {
   switch (change.kind) {
     case 'workoutEdited':
       return { stale: [...ACROSS_WORKOUTS, [...roots.workout, change.workoutId]], removed: [] };
     case 'workoutDeleted':
       return {
-        stale: ACROSS_WORKOUTS,
+        stale: [...ACROSS_WORKOUTS, roots.workout],
         removed: [
           [...roots.workout, change.workoutId],
           [...roots.timeSeries, change.workoutId],
@@ -184,7 +187,7 @@ export function affectedBy(change: DataChange): { stale: readonly QueryKey[]; re
       };
     case 'workoutCropped':
       return {
-        stale: [...ACROSS_WORKOUTS, [...roots.workout, change.workoutId], [...roots.timeSeries, change.workoutId]],
+        stale: [...ACROSS_WORKOUTS, roots.workout, [...roots.timeSeries, change.workoutId]],
         removed: [],
       };
     case 'workoutMediaChanged':
@@ -194,11 +197,13 @@ export function affectedBy(change: DataChange): { stale: readonly QueryKey[]; re
         removed: [],
       };
     case 'workoutsImported':
-      return { stale: ACROSS_WORKOUTS, removed: [] };
     case 'workoutsRecalculated':
       return { stale: [...ACROSS_WORKOUTS, roots.workout], removed: [] };
     case 'bestEffortsRecalculated':
-      return { stale: [roots.bestEfforts, roots.insights, roots.thresholds, roots.workout], removed: [] };
+      return {
+        stale: [roots.bestEfforts, roots.insights, roots.thresholds, roots.workoutLists, roots.workout],
+        removed: [],
+      };
     case 'shoesChanged':
       // A Workout shows its shoe's name and retired state
       return { stale: [roots.shoes, roots.defaultShoe, roots.workout], removed: [] };

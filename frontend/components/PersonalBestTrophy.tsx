@@ -1,11 +1,8 @@
-'use client';
-
 import { IconTrophy } from '@tabler/icons-react';
-import { usePersonalBests } from '@/hooks/usePersonalBests';
+import type { PersonalBest } from '@/lib/api';
 
 /** Trophy for a Workout that holds an all-time best; renders nothing otherwise. */
-export function PersonalBestTrophy({ workoutId, className = '' }: { workoutId: string; className?: string }) {
-  const bests = usePersonalBests(workoutId);
+export function PersonalBestTrophy({ bests, className = '' }: { bests: PersonalBest[]; className?: string }) {
   if (bests.length === 0) return null;
 
   const label = `Personal best: ${bests.map((best) => best.distance).join(', ')}`;

@@ -73,9 +73,9 @@ Distances: 400m, 1/2 mile, 1K, 1 mile, 2 mile, 5K, 10K, 15K, 10 mile, 20K, Half-
 A Workout that holds an all-time best effort gets a trophy on its dashboard card and in the Activities list, and a **New Personal Best** banner on its Workout overview. The first effort at a distance counts.
 
 - Only the current holder has the trophy and banner. When a faster effort beats it, they move to that Workout; ties stay with the earliest Workout. A Workout keeps its trophy while it holds any distance.
-- The banner compares with the best from before the Workout's day, so an earlier effort the same day is not the one compared.
+- The banner compares with the best among Workouts that started earlier, including earlier the same day.
 
-**Implementation:** `frontend/lib/personalBests.ts`, `frontend/hooks/usePersonalBests.ts`, `frontend/components/PersonalBestTrophy.tsx`, `PersonalBestBanner.tsx`; `GET /stats/best-efforts` (all time, and `since` for the comparison).
+**Implementation:** `personalBests` on `GET /workouts` and `GET /workouts/{id}` (`api/Services/BestEffortService.cs`); `frontend/components/PersonalBestTrophy.tsx`, `PersonalBestBanner.tsx`.
 
 ## Weekly Recap
 

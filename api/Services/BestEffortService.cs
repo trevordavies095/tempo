@@ -44,7 +44,8 @@ public class BestEffortService : IBestEffortService
     /// Fastest per-workout best effort for each distance, optionally limited to workouts started within
     /// [<paramref name="from"/>, <paramref name="to"/>] (inclusive local dates in <paramref name="calendar"/>;
     /// UTC when omitted). <see cref="BestEffortResult.WorkoutDate"/> is the workout's local date in the same frame.
-    /// Ties go to the earliest workout. Distances with no effort in range are omitted.
+    /// Ties go to the earliest workout (then the lowest id, so every read names the same holder).
+    /// Distances with no effort in range are omitted.
     /// </summary>
     public async Task<List<BestEffortResult>> GetBestEffortsAsync(
         TempoDbContext db,
@@ -69,6 +70,7 @@ public class BestEffortService : IBestEffortService
             .Select(g => g
                 .OrderBy(wbe => wbe.TimeS)
                 .ThenBy(wbe => wbe.Workout.StartedAt)
+                .ThenBy(wbe => wbe.WorkoutId)
                 .Select(wbe => new
                 {
                     wbe.Distance,
@@ -137,6 +139,48 @@ public class BestEffortService : IBestEffortService
         }
 
         return prs;
+    }
+
+    /// <summary>
+    /// Personal bests: the all-time bests from <see cref="GetBestEffortsAsync"/>, by the workout that holds each
+    /// one now, shortest distance first. First efforts at a distance count. Workouts holding none are absent.
+    /// </summary>
+    public async Task<ILookup<Guid, BestEffortResult>> GetPersonalBestsByWorkoutAsync(TempoDbContext db)
+    {
+        var bests = await GetBestEffortsAsync(db);
+        return bests.ToLookup(b => Guid.Parse(b.WorkoutId));
+    }
+
+    /// <summary>
+    /// The personal bests one workout holds now, with <see cref="BestEffortResult.PreviousTimeS"/> set to the
+    /// fastest effort among workouts that started before <paramref name="startedAt"/> (null when there was none).
+    /// Compares start times, not days, so an earlier workout on the same day counts.
+    /// </summary>
+    public async Task<List<BestEffortResult>> GetPersonalBestsForWorkoutAsync(
+        TempoDbContext db,
+        Guid workoutId,
+        DateTime startedAt)
+    {
+        var held = (await GetPersonalBestsByWorkoutAsync(db))[workoutId].ToList();
+        if (held.Count == 0)
+        {
+            return held;
+        }
+
+        var distances = held.Select(b => b.Distance).ToList();
+        var previousByDistance = await db.WorkoutBestEfforts
+            .AsNoTracking()
+            .Where(wbe => distances.Contains(wbe.Distance) && wbe.Workout.StartedAt < startedAt)
+            .GroupBy(wbe => wbe.Distance)
+            .Select(g => new { Distance = g.Key, TimeS = g.Min(wbe => wbe.TimeS) })
+            .ToDictionaryAsync(p => p.Distance, p => p.TimeS);
+
+        foreach (var best in held)
+        {
+            best.PreviousTimeS = previousByDistance.TryGetValue(best.Distance, out var timeS) ? timeS : null;
+        }
+
+        return held;
     }
 
     /// <summary>

@@ -108,6 +108,18 @@ export interface WorkoutImportResponse {
   splitsCount: number;
 }
 
+/** An all-time best effort a Workout holds now; first efforts at a distance count. */
+export interface PersonalBest {
+  distance: string;
+  distanceM: number;
+  timeS: number;
+}
+
+export interface PersonalBestDetail extends PersonalBest {
+  /** Best among Workouts that started earlier; null for the first effort at the distance. */
+  previousTimeS: number | null;
+}
+
 export interface WorkoutListItem {
   id: string;
   startedAt: string;
@@ -143,6 +155,7 @@ export interface WorkoutListItem {
     coordinates: [number, number][];
   } | null;
   splitsCount: number;
+  personalBests: PersonalBest[];
 }
 
 export interface WorkoutsListResponse {
@@ -168,6 +181,8 @@ export interface WorkoutsListParams {
 
 export interface WorkoutDetail {
   id: string;
+  /** Shortest distance first; empty when the Workout holds none. */
+  personalBests: PersonalBestDetail[];
   startedAt: string;
   durationS: number;
   distanceM: number;
