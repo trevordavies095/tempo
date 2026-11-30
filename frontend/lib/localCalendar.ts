@@ -9,6 +9,17 @@ export function browserTimezoneOffsetMinutes(): number {
   return -new Date().getTimezoneOffset();
 }
 
+/**
+ * Day a timestamp falls on as the API's `LocalCalendar` sees it: the current offset applied to every date,
+ * even across a daylight-saving change (where {@link formatLocalDate} can give the day after or before).
+ */
+export function localDateAtOffset(
+  timestamp: string,
+  offsetMinutes: number = browserTimezoneOffsetMinutes()
+): string {
+  return new Date(new Date(timestamp).getTime() + offsetMinutes * 60_000).toISOString().slice(0, 10);
+}
+
 /** Parses a `yyyy-MM-dd` date as local midnight of that day, or null when it doesn't match. */
 export function parseLocalDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);

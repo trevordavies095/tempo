@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Personal best trophies** - A Workout that holds an all-time best effort (a first effort at a distance included) shows a trophy on its dashboard card and in the Activities list. Its Workout overview has a New Personal Best banner with each distance, time, and how much faster it was. Both go away once every best it holds has been beaten.
+
 ### Fixed
 - **Date filters use your local day** - The Activities and dashboard date filters, and the Insights Personal Records ranges (This year, custom), cut days at UTC midnight, so an evening run west of UTC (for example 9 pm in New York) was filtered as the next day. `GET /workouts` and `GET /stats/best-efforts` now take the same optional `timezoneOffsetMinutes` as the other stats endpoints, and the command center sends it. With an offset, best-effort `workoutDate` / `previousWorkoutDate` are local dates too. Without one, both endpoints keep UTC days, so existing clients see no change. **Daily driver:** the iOS app keeps UTC days on these two endpoints until it sends the offset ([tempo-ios-app#89](https://github.com/trevordavies095/tempo-ios-app/issues/89)).
 - **52-week chart dates** - Week labels and month ticks on the dashboard 52-week chart showed a day early west of UTC, because API dates (`yyyy-MM-dd`) were read as UTC midnight. The dashboard's default 7-day workout list also used UTC dates. Week numbers in the chart link no longer slip by a week across a daylight-saving change.
